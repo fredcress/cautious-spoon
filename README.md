@@ -35,7 +35,11 @@ passphrase or recovery code.** Without them a backup is useless.
 
 ### 2. Stack
 
-Clone the repo as a Dockge stack directory, so Dockge sees `compose.yaml`:
+**Easiest:** in Dockge click **+ Compose**, name the stack `filigrane`, paste
+[`deploy/dockge/compose.yaml`](deploy/dockge/compose.yaml) and click **Deploy**. Docker builds the image
+straight from this GitHub repo, so nothing needs cloning on the NAS. To update later, use **Update** in Dockge.
+
+**Alternative:** clone the repo as the stack directory, which uses the root `compose.yaml` with `build: .`:
 
 ```sh
 cd /mnt/ssd/apps/dockge/stacks          # your Dockge stacks dir

@@ -1,0 +1,49 @@
+# filigrane – paste-ready Dockge stack (Dockge → + Compose → name "filigrane").
+# Builds straight from GitHub; no clone needed on the NAS.
+# Update: Dockge → filigrane → "Update" (or: docker compose build --pull --no-cache && docker compose up -d).
+#
+# Before first deploy (TrueNAS shell):
+#   chown 568:568 /mnt/ssd/apps/filigrane && chmod 700 /mnt/ssd/apps/filigrane
+# After first deploy:
+#   docker exec -it filigrane python -m filigrane adduser <name>
+
+services:
+  filigrane:
+    build:
+      context: https://github.com/fredcress/cautious-spoon.git#main
+    image: filigrane:local
+    container_name: filigrane
+    restart: unless-stopped
+    user: "568:568"                 # TrueNAS "apps" user – must own the dataset
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    ports:
+      - "100.102.206.88:8430:8430"  # Tailscale IP only – never 0.0.0.0
+    volumes:
+      - /mnt/ssd/apps/filigrane:/data
+    environment:
+      TZ: Europe/London
+      FILIGRANE_DATA_DIR: /data
+      FILIGRANE_IDLE_TIMEOUT: "600"
+      FILIGRANE_MAX_UPLOAD_MB: "50"
+      # Set to the address Caddy connects from (visible in `docker logs filigrane`).
+      FILIGRANE_FORWARDED_ALLOW_IPS: "127.0.0.1"
+    ulimits:
+      core: 0                       # no core dumps of decrypted pages
+    mem_limit: 1g
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8430/healthz', timeout=4)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
