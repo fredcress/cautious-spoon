@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+jinja2
+python-multipart
+pymupdf==1.28.2
+pillow>=10.1,<13
+pillow-heif
+pynacl
+pytest
+httpx

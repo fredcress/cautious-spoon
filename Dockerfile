@@ -1,4 +1,5 @@
-FROM python:3.12-slim
+# Python 3.13 to match deps/requirements.txt (pip-compiled for 3.13, and the version the tests run on).
+FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -12,8 +13,10 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY requirements.txt .
-RUN pip install -r requirements.txt
+# Exactly the locked, hash-verified versions the test suite ran against. Wheels only:
+# no sdist builds, so nothing is compiled and nothing unhashed can slip in.
+COPY deps/requirements.txt deps/requirements.txt
+RUN pip install --require-hashes --only-binary=:all: --no-deps -r deps/requirements.txt
 
 COPY filigrane ./filigrane
 # Byte-compile at build time: the root filesystem is read-only at runtime.

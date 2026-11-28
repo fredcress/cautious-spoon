@@ -79,6 +79,27 @@ def test_metadata_stripped():
         assert needle not in result.pdf, needle
 
 
+def test_header_comment_blanking_is_generic():
+    body = b"1 0 obj\n<</Type/Catalog>>\nendobj\n"
+    for writer in (b"% Written by MuPDF 1.28.2", b"% Written by MuPDF 2.0.0rc1", b"%Created by SomeLib v9"):
+        pdf = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n" + writer + b"\n\n" + body
+        out = render.blank_header_comments(pdf)
+        assert len(out) == len(pdf)  # xref offsets unchanged
+        assert out.startswith(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")  # header + binary marker kept
+        assert writer[2:] not in out and out.endswith(body)
+
+
+def test_assert_clean_rejects_raw_mupdf_output():
+    import pytest
+
+    doc = pymupdf.open()
+    doc.new_page()
+    raw = doc.tobytes()
+    doc.close()
+    with pytest.raises(render.MetadataLeak):
+        render.assert_clean(raw)
+
+
 def test_masks_remove_content():
     # The blue photo sits at x 400–520, y 80–240 on a 595x842 page.
     masks = {"0": [[400 / 595, 80 / 842, 520 / 595, 240 / 842]]}

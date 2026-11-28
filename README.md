@@ -140,9 +140,14 @@ memory only.
 
 ## Development
 
+Dependencies are locked in `deps/requirements.txt` (pip-compiled with hashes from `deps/requirements.in`,
+Python 3.13). The Docker image, CI and local tests all install from that one file with `--require-hashes`,
+so production runs the exact versions the tests ran against. To upgrade, edit `requirements.in`, re-run
+the `pip-compile` command at the top of the lock file, re-vendor the wheels and run the tests.
+
 ```sh
-python3.12 -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt
+./deps/install-offline.sh && . deps/.venv/bin/activate   # from vendored wheels in deps/wheels
+# or online, same lock:  pip install --require-hashes --only-binary=:all: --no-deps -r deps/requirements.txt
 pytest
 FILIGRANE_DATA_DIR=./data FILIGRANE_COOKIE_SECURE=false python -m filigrane adduser dev
 FILIGRANE_DATA_DIR=./data FILIGRANE_COOKIE_SECURE=false python -m filigrane serve

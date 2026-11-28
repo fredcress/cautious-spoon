@@ -307,23 +307,62 @@ def _encode_pdf(pages: list[Page], quality: int, scale: float, greyscale: bool) 
             pdf_page.insert_image(pdf_page.rect, stream=_jpeg(im, quality))
         out.set_metadata({})
         out.del_xml_metadata()
-        # MuPDF puts its own /Info <</Producer(MuPDF x.y)>> in new documents' catalog and trailer.
+        # MuPDF adds its own /Info <</Producer(...)>> to new documents (in the catalog and/or
+        # trailer, depending on version). Drop the key wherever it is, whatever it says.
         out.xref_set_key(out.pdf_catalog(), "Info", "null")
         out.xref_set_key(-1, "Info", "null")
-        return _blank_writer_comment(out.tobytes(garbage=4, deflate=True, clean=True))
+        pdf = blank_header_comments(out.tobytes(garbage=4, deflate=True, clean=True))
     finally:
         out.close()
+    assert_clean(pdf)
+    return pdf
 
 
-_WRITER_COMMENT = re.compile(rb"%[^\r\n]*MuPDF[^\r\n]*")
+_FIRST_OBJECT = re.compile(rb"\d+\s+\d+\s+obj\b")
 
 
-def _blank_writer_comment(pdf: bytes) -> bytes:
-    """Overwrite the '% Written by MuPDF …' header comment with same-length padding,
-    so xref byte offsets stay valid."""
-    head, tail = pdf[:256], pdf[256:]
-    head = _WRITER_COMMENT.sub(lambda m: b"%" + b" " * (len(m.group(0)) - 1), head, count=1)
-    return head + tail
+def blank_header_comments(pdf: bytes) -> bytes:
+    """Blank every comment between the %PDF-x.y line and the first object (writers put
+    '% Written by <library> <version>' there), keeping the binary-marker line that the
+    spec recommends. Same-length padding, so xref byte offsets stay valid."""
+    m = _FIRST_OBJECT.search(pdf, 0, 4096)
+    end = m.start() if m else 0
+    lines = pdf[:end].split(b"\n")
+    for i, line in enumerate(lines):
+        if i == 0 or not line.startswith(b"%"):
+            continue  # line 0 is the %PDF-x.y header
+        body = line[1:].rstrip(b"\r")
+        if body and all(b >= 128 for b in body):
+            continue  # binary marker, e.g. %âãÏÓ
+        lines[i] = b"%" + b" " * (len(line) - 1)
+    return b"\n".join(lines) + pdf[end:]
+
+
+class MetadataLeak(RuntimeError):
+    pass
+
+
+def assert_clean(pdf: bytes) -> None:
+    """Fail closed: refuse to hand out a file that still identifies its producer or carries
+    metadata, e.g. if a future PyMuPDF/MuPDF writes it somewhere new."""
+    doc = pymupdf.open(stream=pdf, filetype="pdf")
+    try:
+        leaked = {k: v for k, v in doc.metadata.items() if v and k not in ("format", "encryption")}
+        if doc.get_xml_metadata():
+            leaked["xmp"] = "present"
+        for xref, where in ((-1, "trailer"), (doc.pdf_catalog(), "catalog")):
+            kind, value = doc.xref_get_key(xref, "Info")
+            if kind != "null":
+                leaked[f"{where}/Info"] = value
+    finally:
+        doc.close()
+    header = pdf[: (m.start() if (m := _FIRST_OBJECT.search(pdf, 0, 4096)) else 0)]
+    if re.search(rb"%[^\r\n]*[A-Za-z]{3}", header[len(b"%PDF-1.7"):]):
+        leaked["header comment"] = "present"
+    if b"/Producer" in pdf or b"/Creator" in pdf:
+        leaked["producer/creator key"] = "present"
+    if leaked:
+        raise MetadataLeak(f"output still carries metadata: {sorted(leaked)}")
 
 
 def build_pages(sources: list[Source], text: str, style: WatermarkStyle, opts: OutputOptions,
