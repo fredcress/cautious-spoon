@@ -34,6 +34,8 @@ class Config:
     max_upload_mb: int = 50
     max_pages: int = 40  # per generation (all documents together) and per stored PDF
     font_path: str | None = None
+    # Logged-out "quick watermark" page (one-off only; nothing stored, entry sealed into a user's log).
+    quick: bool = True
     # HTTP server.
     host: str = "0.0.0.0"  # inside the container; the host port is bound to the Tailscale IP
     port: int = 8430
@@ -57,6 +59,7 @@ class Config:
             max_upload_mb=_int("FILIGRANE_MAX_UPLOAD_MB", 50),
             max_pages=_int("FILIGRANE_MAX_PAGES", 40),
             font_path=os.environ.get("FILIGRANE_FONT") or None,
+            quick=_bool("FILIGRANE_QUICK", True),
             host=os.environ.get("FILIGRANE_HOST", "0.0.0.0"),
             port=_int("FILIGRANE_PORT", 8430),
             forwarded_allow_ips=os.environ.get("FILIGRANE_FORWARDED_ALLOW_IPS", "127.0.0.1"),

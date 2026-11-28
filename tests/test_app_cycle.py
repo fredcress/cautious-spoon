@@ -139,9 +139,68 @@ def test_full_cycle_leaves_only_ciphertext(client, cfg):
             # Only usernames, salts, KDF params and wrapped keys live here.
             assert b"fred" in blob
             continue
-        assert blob.startswith(b"FLG1"), f"{path} is not a filigrane ciphertext"
+        assert blob.startswith((b"FLG1", b"FLS1")), f"{path} is not a filigrane ciphertext"
         for needle in needles:
             assert needle.encode() not in blob, f"{needle!r} found in {path}"
     assert not any(p.name.startswith(".tmp-") for p in files)
     # One-off input not stored: still exactly two blobs.
     assert len(list(cfg.data_dir.glob("vaults/*/blobs/*.enc"))) == 2
+
+
+def test_quick_without_login(client, cfg):
+    """Logged-out one-off: works with no session, stores nothing readable, and the
+    entry only shows up in the user's log once they unlock."""
+    page = client.get("/quick")
+    assert page.status_code == 200 and 'name="log_to" value="fred"' in page.text
+    form = {"recipient": RECIPIENT, "purpose": PURPOSE, "log_to": "fred", "template": "1"}
+    up = {"file": ("quick_Qz8Secret.pdf", make_pdf(1), "application/pdf")}
+    assert client.post("/quick/preview", data=form, files=up).headers["content-type"] == "image/jpeg"
+    r = client.post("/quick", data=form, files=up)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    issue_id = re.search(r'_([A-Z0-9]{5})\.pdf"', r.headers["content-disposition"]).group(1)
+    out = pymupdf.open(stream=r.content, filetype="pdf")
+    assert out.page_count == 1 and out[0].get_text().strip() == ""
+    out.close()
+
+    # Sealed in the inbox, nothing plaintext, no blob stored.
+    sealed = list(cfg.data_dir.glob("vaults/*/inbox/*.enc"))
+    assert len(sealed) == 1
+    blob = sealed[0].read_bytes()
+    assert blob.startswith(b"FLS1")
+    for needle in (RECIPIENT, PURPOSE, "quick_Qz8Secret", issue_id, MARKER):
+        assert needle.encode() not in blob
+    assert not list(cfg.data_dir.glob("vaults/*/blobs/*.enc"))
+
+    # Bad inputs; cross-origin refused even without a session.
+    assert client.post("/quick", data={**form, "log_to": "nobody"}, files=up).status_code == 400
+    assert client.post("/quick", data=form, files=up, headers={"Origin": "https://evil.example"}).status_code == 403
+
+    # Unlock moves it into the encrypted log.
+    login(client)
+    assert not list(cfg.data_dir.glob("vaults/*/inbox/*.enc"))
+    entry = client.get(f"/log/{issue_id}").text
+    assert RECIPIENT in entry and "Quick (no login)" in entry and "Pour " in entry
+    assert hashlib.sha256(r.content).hexdigest() in entry
+
+
+def test_quick_for_user_created_before_inboxes(cfg):
+    """Users created before this feature get their key pair at their next unlock."""
+    import json
+
+    users = UserStore(cfg)
+    users.create_user("old", PASSPHRASE)
+    data = json.loads(users.path.read_text())
+    del data["users"]["old"]["inbox"]
+    users.path.write_text(json.dumps(data))
+    with TestClient(create_app(cfg), base_url="http://testserver") as c:
+        assert "Not available yet" in c.get("/quick").text
+        c.post("/unlock", data={"username": "old", "passphrase": PASSPHRASE})
+        assert 'value="old"' in c.get("/quick").text
+
+
+def test_quick_can_be_disabled(cfg):
+    cfg.quick = False
+    UserStore(cfg).create_user("fred", PASSPHRASE)
+    with TestClient(create_app(cfg), base_url="http://testserver") as c:
+        assert c.get("/quick").status_code == 404
+        assert "/quick" not in c.get("/unlock").text

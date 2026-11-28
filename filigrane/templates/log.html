@@ -18,7 +18,7 @@
   <li>
     <a href="/log/{{ e.id }}">
       <code class="id">#{{ e.id }}</code>
-      <strong>{{ e.recipient }}</strong> <span class="muted">– {{ e.purpose }}</span>
+      <strong>{{ e.recipient }}</strong> <span class="muted">– {{ e.purpose }}</span>{% if e.via == "quick" %} <span class="badge">quick</span>{% endif %}
       <span class="small muted block">{{ e.ts|when }} UTC ·
         {% for d in e.documents %}{{ d.label if d.label else d.filename }}{% if not loop.last %}, {% endif %}{% endfor %}
         · {{ e.pages }} p.</span>

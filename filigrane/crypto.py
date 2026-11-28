@@ -12,6 +12,12 @@ Envelope scheme, per user:
   ...), so files cannot be swapped around on disk without detection.
 
 Blob layout:  b"FLG1" | nonce (24 bytes) | ciphertext+tag
+
+Inbox (logged-out quick watermarks): each user also has an X25519 key pair. The public
+half sits in users.json; the secret half is encrypted under the vault key. Anyone can
+*add* a sealed entry for a user, but only an unlocked vault can read it.
+
+Sealed layout: b"FLS1" | crypto_box_seal(ciphertext)
 """
 
 from __future__ import annotations
@@ -22,8 +28,10 @@ import unicodedata
 
 from nacl import bindings, pwhash, utils
 from nacl.exceptions import CryptoError
+from nacl.public import PrivateKey, PublicKey, SealedBox
 
 MAGIC = b"FLG1"
+SEALED_MAGIC = b"FLS1"
 KEY_BYTES = bindings.crypto_aead_xchacha20poly1305_ietf_KEYBYTES  # 32
 NONCE_BYTES = bindings.crypto_aead_xchacha20poly1305_ietf_NPUBBYTES  # 24
 SALT_BYTES = pwhash.argon2id.SALTBYTES  # 16
@@ -64,6 +72,25 @@ def decrypt(key: bytes | bytearray, blob: bytes, context: bytes) -> bytes:
     nonce = blob[len(MAGIC) : _HEADER]
     try:
         return bindings.crypto_aead_xchacha20poly1305_ietf_decrypt(blob[_HEADER:], MAGIC + context, nonce, bytes(key))
+    except CryptoError as exc:
+        raise DecryptionError("authentication failed") from exc
+
+
+def new_box_keypair() -> tuple[bytes, bytearray]:
+    """(public key, secret key) for the user's inbox."""
+    sk = PrivateKey.generate()
+    return bytes(sk.public_key), bytearray(bytes(sk))
+
+
+def seal(public_key: bytes, plaintext: bytes) -> bytes:
+    return SEALED_MAGIC + SealedBox(PublicKey(public_key)).encrypt(plaintext)
+
+
+def unseal(secret_key: bytes | bytearray, blob: bytes) -> bytes:
+    if not blob.startswith(SEALED_MAGIC):
+        raise DecryptionError("not a sealed filigrane entry")
+    try:
+        return SealedBox(PrivateKey(bytes(secret_key))).decrypt(blob[len(SEALED_MAGIC):])
     except CryptoError as exc:
         raise DecryptionError("authentication failed") from exc
 

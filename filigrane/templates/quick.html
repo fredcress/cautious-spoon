@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Quick watermark · filigrane{% endblock %}
+{% block content %}
+<h1>Quick watermark</h1>
+<p class="muted small">No login needed. The file is watermarked in memory and not stored. The issuance
+  (recipient, purpose, filename, hashes) is sealed into the chosen person's encrypted log, which only
+  they can read after unlocking. <a href="/unlock">Log in</a> for the library and saved settings.</p>
+{% if not recipients %}
+<p class="flash error">Not available yet: someone has to log in once first, so their log can accept quick entries.</p>
+{% else %}
+<div class="gen-layout">
+  <form method="post" action="/quick" enctype="multipart/form-data" id="gen-form" class="card" data-preview-url="/quick/preview">
+    <fieldset>
+      <legend>File</legend>
+      <label>PDF, JPEG, PNG or HEIC
+        <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif" required></label>
+      {% if recipients|length > 1 %}
+      <label>Log it for
+        <select name="log_to">
+          {% for r in recipients %}<option value="{{ r }}" {% if r == log_to %}selected{% endif %}>{{ r }}</option>{% endfor %}
+        </select></label>
+      {% else %}
+      <input type="hidden" name="log_to" value="{{ recipients[0] }}">
+      {% endif %}
+    </fieldset>
+    {% include "_genfields.html" %}
+    <button type="submit" class="primary">Generate PDF</button>
+  </form>
+  <aside class="preview card">
+    <h2>Preview <span class="muted small">page 1</span></h2>
+    <p class="muted small" id="preview-status">Choose a file and fill in recipient and purpose.</p>
+    <img id="preview-img" alt="Watermark preview" hidden>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

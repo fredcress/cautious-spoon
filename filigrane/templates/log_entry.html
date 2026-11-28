@@ -11,7 +11,7 @@
   <dt>Documents</dt>
   <dd><ul>
     {% for d in e.documents %}
-    <li>{% if d.one_off %}One-off: {{ d.filename }} <span class="muted small">(input SHA-256 {{ d.sha256_in[:16] }}…)</span>
+    <li>{% if d.one_off %}{{ "Quick (no login)" if d.quick else "One-off" }}: {{ d.filename }} <span class="muted small">(input SHA-256 {{ d.sha256_in[:16] }}…)</span>
         {% else %}{{ d.label }} <span class="muted small">{{ d.type|doctype }}{% if d.owner %} · {{ d.owner }}{% endif %}{% if d.masked %} · redacted{% endif %}</span>{% endif %}</li>
     {% endfor %}
   </ul></dd>

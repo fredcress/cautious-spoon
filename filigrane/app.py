@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import hashlib
 import hmac
 import logging
@@ -25,7 +26,7 @@ from . import render
 from .config import Config
 from .crypto import wipe
 from .sessions import LoginLimiter, Session, SessionStore
-from .store import DOC_TYPE_KEYS, DOC_TYPES, ID_RE, UserError, UserStore, Vault, now_iso
+from .store import DEFAULT_SETTINGS, DOC_TYPE_KEYS, DOC_TYPES, ID_RE, UserError, UserStore, Vault, now_iso
 
 log = logging.getLogger("filigrane")
 HERE = Path(__file__).parent
@@ -110,9 +111,11 @@ def valid_colour(value: Any, default: str) -> str:
     return text.lower() if re.fullmatch(r"#[0-9a-fA-F]{6}", text) else default
 
 
-def new_issue_id(existing: set[str]) -> str:
+def new_issue_id(existing: set[str], length: int = 4) -> str:
+    """4 characters for vault issuances. Quick (logged-out) ones use 5, since they can't
+    see the log to avoid duplicates: the two kinds never collide with each other."""
     for _ in range(1000):
-        candidate = "".join(secrets.choice(ISSUE_ALPHABET) for _ in range(4))
+        candidate = "".join(secrets.choice(ISSUE_ALPHABET) for _ in range(length))
         if candidate not in existing and candidate != PREVIEW_ID:
             return candidate
     # 32^4 ≈ 1M IDs; only reachable if the log is enormous – widen instead of failing.
@@ -290,6 +293,14 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     def vault_for(s: Session) -> Vault:
         return Vault(cfg, s.uid, s.key)
 
+    def drain_inbox(s: Session) -> int:
+        """Move quick-watermark entries sealed to this user into their encrypted log."""
+        sk = users.inbox_secret(s.username, s.key)
+        try:
+            return vault_for(s).drain_inbox(s.uid, sk)
+        finally:
+            wipe(sk)
+
     def page(request: Request, name: str, s: Session | None = None, status: int = 200, **ctx: Any):
         context = {
             "session": s,
@@ -297,6 +308,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             "idle_timeout": cfg.idle_timeout,
             "flashes": s.pop_flashes() if s else [],
             "path": request.url.path,
+            "quick": cfg.quick,
             **ctx,
         }
         return templates.TemplateResponse(request, name, context, status_code=status)
@@ -367,6 +379,8 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             sessions.destroy(old)
         uid, key = result
         s = sessions.create(username, uid, key)
+        if moved := await run_in_threadpool(drain_inbox, s):
+            s.flash(f"{moved} quick watermark{'s' if moved > 1 else ''} added to your log.")
         resp = redirect("/library")
         resp.set_cookie(COOKIE, s.token, httponly=True, secure=cfg.cookie_secure, samesite="strict", path="/")
         return resp
@@ -500,6 +514,11 @@ def create_app(cfg: Config | None = None) -> FastAPI:
 
     def issue(v: Vault, params: GenParams, sources: list[render.Source], documents: list[dict]):
         issue_id = new_issue_id({e["id"] for e in v.log_entries()})
+        result, entry, filename = render_issue(params, sources, documents, issue_id)
+        v.append_log(entry)
+        return result, issue_id, filename
+
+    def render_issue(params: GenParams, sources: list[render.Source], documents: list[dict], issue_id: str):
         today = date.today()
         text = params.text(issue_id, today)
         opts = render.OutputOptions(
@@ -508,7 +527,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         )
         result = render.render_output(sources, text, params.style, opts, issue_id, cfg.max_pages, cfg.font_path)
         digest = hashlib.sha256(result.pdf).hexdigest()
-        v.append_log({
+        entry = {
             "id": issue_id,
             "ts": now_iso(),
             "recipient": params.recipient,
@@ -525,9 +544,9 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             "effective_dpi": result.effective_dpi,
             "target_met": result.target_met,
             "sha256": digest,
-        })
+        }
         filename = f"{slug(params.recipient)}_{slug(params.purpose)}_{issue_id}.pdf"
-        return result, issue_id, filename
+        return result, entry, filename
 
     def preview_text(params: GenParams) -> str:
         return params.text(PREVIEW_ID, date.today())
@@ -629,14 +648,81 @@ def create_app(cfg: Config | None = None) -> FastAPI:
         log.info("issued one-off #%s", issue_id)
         return pdf_response(result.pdf, out_name)
 
+    # -- quick: one-off without logging in ---------------------------------------------
+    # Needs no vault key: the file is only held in memory, the built-in settings are used,
+    # and the log entry is sealed to the chosen user's public key (readable after unlock).
+    # No session means no CSRF token; the Origin check in the middleware covers these POSTs.
+    def quick_settings() -> dict:
+        return copy.deepcopy(DEFAULT_SETTINGS)
+
+    def quick_page(request: Request, status: int = 200, form: FormData | None = None, **ctx: Any):
+        settings = quick_settings()
+        recipients = list(users.inbox_recipients())
+        log_to = clean_text(form.get("log_to"), 64) if form is not None else ""
+        return page(request, "quick.html", status=status, settings=settings,
+                    values=form_values(settings, form), recipients=recipients,
+                    log_to=log_to or (recipients[0] if recipients else ""), **ctx)
+
+    def quick_enabled() -> None:
+        if not cfg.quick:
+            raise HTTPException(404)
+
+    @app.get("/quick", dependencies=[Depends(quick_enabled)])
+    def quick_form(request: Request):
+        return quick_page(request)
+
+    @app.post("/quick/preview", dependencies=[Depends(quick_enabled)])
+    async def quick_preview(request: Request):
+        form = await request.form()
+        params = GenParams(form, quick_settings(), need_docs=False)
+        if params.errors:
+            return PlainTextResponse(" ".join(params.errors), status_code=422)
+        try:
+            data, _ = await read_upload(form)
+            jpeg = await run_in_threadpool(
+                render.render_preview, render.Source(data), preview_text(params), params.style,
+                params.greyscale, cfg.max_pages, cfg.font_path,
+            )
+        except (UserError, render.UnsupportedDocument) as exc:
+            return PlainTextResponse(str(exc), status_code=422)
+        return Response(jpeg, media_type="image/jpeg")
+
+    @app.post("/quick", dependencies=[Depends(quick_enabled)])
+    async def quick(request: Request):
+        form = await request.form()
+        params = GenParams(form, quick_settings(), need_docs=False)
+        recipients = users.inbox_recipients()
+        target = recipients.get(clean_text(form.get("log_to"), 64).lower())
+        if target is None:
+            return quick_page(request, 400, form, error="Choose whose log this goes into.")
+        if params.errors:
+            return quick_page(request, 400, form, error=" ".join(params.errors))
+        try:
+            data, filename = await read_upload(form)
+            documents = [{"one_off": True, "quick": True, "filename": filename,
+                          "sha256_in": hashlib.sha256(data).hexdigest()}]
+            issue_id = new_issue_id(set(), length=5)
+            result, entry, out_name = await run_in_threadpool(
+                render_issue, params, [render.Source(data)], documents, issue_id)
+        except (UserError, render.UnsupportedDocument) as exc:
+            return quick_page(request, 400, form, error=str(exc))
+        del data  # never stored
+        entry["via"] = "quick"
+        uid, public_key = target
+        await run_in_threadpool(Vault.deliver, cfg, uid, public_key, entry)
+        log.info("issued quick #%s", issue_id)
+        return pdf_response(result.pdf, out_name)
+
     # -- log ------------------------------------------------------------------------
     @app.get("/log")
     def log_list(request: Request, s: Session = Depends(current_session)):
+        drain_inbox(s)
         entries = list(reversed(vault_for(s).log_entries()))
         return page(request, "log.html", s, entries=entries)
 
     @app.get("/log/{issue_id}")
     def log_entry(request: Request, issue_id: str, s: Session = Depends(current_session)):
+        drain_inbox(s)
         for e in vault_for(s).log_entries():
             if e["id"] == issue_id.upper().lstrip("#"):
                 return page(request, "log_entry.html", s, e=e)
@@ -650,6 +736,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
             s.flash(str(exc), "error")
             return redirect("/log")
         digest = hashlib.sha256(data).hexdigest()
+        drain_inbox(s)
         for e in vault_for(s).log_entries():
             if hmac.compare_digest(e["sha256"], digest):
                 s.flash(f"Match: this file is issuance #{e['id']} for {e['recipient']}, unmodified.")

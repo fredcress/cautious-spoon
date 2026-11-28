@@ -16,5 +16,6 @@
   <p class="muted small">Your passphrase derives the key that decrypts your vault. It stays in memory only while
     you are active ({{ (idle_timeout // 60) }} min idle timeout).</p>
   {% endif %}
+  {% if quick %}<p><a href="/quick">Just watermark a file, no login →</a></p>{% endif %}
 </section>
 {% endblock %}

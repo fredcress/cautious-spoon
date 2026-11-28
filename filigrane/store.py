@@ -8,6 +8,9 @@ Layout::
     <data>/vaults/<uid>/log.enc          issuance log (encrypted JSON)
     <data>/vaults/<uid>/settings.enc     templates and defaults (encrypted JSON)
     <data>/vaults/<uid>/blobs/<id>.enc   original files (encrypted)
+    <data>/vaults/<uid>/inbox/<n>.enc    log entries from logged-out quick watermarks,
+                                         sealed to the user's public key; moved into
+                                         log.enc at the next unlock
 """
 
 from __future__ import annotations
@@ -114,6 +117,32 @@ class UserStore:
     def list_users(self) -> list[str]:
         return sorted(self._load()["users"])
 
+    # -- inbox keys ----------------------------------------------------------------
+    @staticmethod
+    def _new_inbox(uid: str, dek: bytearray) -> dict:
+        pk, sk = crypto.new_box_keypair()
+        try:
+            return {"public": crypto.b64e(pk),
+                    "secret": crypto.b64e(crypto.encrypt(dek, bytes(sk), b"inbox-sk:" + uid.encode()))}
+        finally:
+            crypto.wipe(sk)
+
+    def inbox_recipients(self) -> dict[str, tuple[str, bytes]]:
+        """username -> (user id, inbox public key), for users that have one."""
+        return {name: (u["id"], crypto.b64d(u["inbox"]["public"]))
+                for name, u in sorted(self._load()["users"].items()) if "inbox" in u}
+
+    def inbox_secret(self, username: str, dek: bytearray) -> bytearray:
+        """The user's inbox secret key, creating the key pair for users made before it existed."""
+        with self._lock:
+            data = self._load()
+            user = data["users"][username]
+            if "inbox" not in user:
+                user["inbox"] = self._new_inbox(user["id"], dek)
+                self._save(data)
+            blob = crypto.b64d(user["inbox"]["secret"])
+            return bytearray(crypto.decrypt(dek, blob, b"inbox-sk:" + user["id"].encode()))
+
     # -- lifecycle -----------------------------------------------------------------
     def _wrap(self, secret: str, dek: bytearray, context: bytes) -> dict:
         salt = crypto.new_salt()
@@ -159,6 +188,7 @@ class UserStore:
                     "created": now_iso(),
                     "passphrase": self._wrap(passphrase, dek, b"wrap:" + uid.encode()),
                     "recovery": self._wrap(crypto.normalise_recovery_code(recovery), dek, b"recovery:" + uid.encode()),
+                    "inbox": self._new_inbox(uid, dek),
                 }
                 Vault(self.cfg, uid, dek).initialise()
                 self._save(data)
@@ -299,6 +329,40 @@ class Vault:
             log = self._read_json("log", {"version": 1, "entries": []})
             log["entries"].append(entry)
             self._write_json("log", log)
+
+    # -- inbox (logged-out quick watermarks) -----------------------------------------
+    @staticmethod
+    def deliver(cfg: Config, uid: str, public_key: bytes, entry: dict) -> None:
+        """Add a log entry without the vault key: sealed to the user's public key."""
+        if not ID_RE.match(uid):
+            raise ValueError("bad user id")
+        payload = json.dumps({"to": uid, "entry": entry}, ensure_ascii=False).encode("utf-8")
+        path = cfg.data_dir / "vaults" / uid / "inbox" / f"{secrets.token_hex(8)}.enc"
+        atomic_write(path, crypto.seal(public_key, payload))
+
+    def drain_inbox(self, uid: str, secret_key: bytearray) -> int:
+        """Move sealed entries into the encrypted log. Returns how many were moved."""
+        inbox = self.root / "inbox"
+        with self._lock:
+            files = sorted(p for p in inbox.glob("*.enc")) if inbox.is_dir() else []
+            if not files:
+                return 0
+            log = self._read_json("log", {"version": 1, "entries": []})
+            moved = []
+            for path in files:
+                try:
+                    msg = json.loads(crypto.unseal(secret_key, path.read_bytes()))
+                except (crypto.DecryptionError, ValueError):
+                    continue  # not ours / corrupt: leave it for inspection
+                if msg.get("to") == uid and isinstance(msg.get("entry"), dict):
+                    log["entries"].append(msg["entry"])
+                moved.append(path)
+            if moved:
+                log["entries"].sort(key=lambda e: e.get("ts", ""))
+                self._write_json("log", log)  # log written before the inbox files go
+                for path in moved:
+                    path.unlink(missing_ok=True)
+            return len(moved)
 
     # -- settings ------------------------------------------------------------------
     def settings(self) -> dict:

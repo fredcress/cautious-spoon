@@ -49,6 +49,21 @@ recovery code ─Argon2id(salt₂, …)─────────────�
 - CSRF is blocked by `SameSite=Strict`, a per-session token on every POST, and an `Origin` check. The CSP
   allows only `'self'`, with no inline scripts or styles.
 
+### Quick watermark (no login)
+
+`/quick` is one-off mode for people who don't want to unlock: it needs no vault key because nothing is
+read from or written to a vault. It uses the built-in templates and defaults (saved settings are
+encrypted), holds the upload in memory only, and returns the PDF.
+
+The issuance is still logged. Each user has an X25519 key pair: the public key is in `users.json`, and
+the secret key is encrypted under the vault key. A quick watermark seals its log entry to the chosen
+user's public key (`crypto_box_seal`) in `vaults/<uid>/inbox/`. Neither the server nor a backup can read it
+back. At the user's next unlock, or log view, the entries are opened and moved into `log.enc`. Quick IDs
+are 5 characters (vault ones are 4) because the quick page can't see the log to avoid duplicates.
+
+Trade-off: anyone who can reach the page (tailnet only) can add entries to a user's log. They show up with
+a "quick" badge. Set `FILIGRANE_QUICK=false` to turn the page off.
+
 ### Outputs
 
 - Every page is rendered to a bitmap. Masks become black pixels, then the watermark is alpha-composited into
@@ -69,7 +84,7 @@ recovery code ─Argon2id(salt₂, …)─────────────�
 with mask coordinates normalised to 0–1 so they don't depend on DPI.
 
 `log.enc` → `entries[]`:
-`{id, ts, recipient, recipient_key, purpose, issued, valid_until, text, documents[{id,label,type,owner,issue_date,expiry_date,masked} | {one_off, filename, sha256_in}], settings{…}, pages, bytes, jpeg_quality, effective_dpi, target_met, sha256}`.
+`{id, ts, recipient, recipient_key, purpose, issued, valid_until, text, documents[{id,label,type,owner,issue_date,expiry_date,masked} | {one_off, quick?, filename, sha256_in}], settings{…}, pages, bytes, jpeg_quality, effective_dpi, target_met, sha256, via?}`.
 
 `settings.enc` → watermark and output defaults, templates `[{name, lang, text}]`, default template and purpose suggestions.
 

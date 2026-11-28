@@ -11,6 +11,9 @@ what went where.
 - Each issuance gets a short ID printed in the watermark and an encrypted log entry with the SHA-256 of the
   file. You can upload a file later to check whether it is an unmodified copy you issued.
 - One-off mode watermarks a file without storing it.
+- **Quick watermark** (`/quick`, linked from the login page) does the same **without logging in**, for
+  household members who won't remember a passphrase. It uses the built-in templates. The log entry is
+  sealed so that only the chosen user can read it, and it appears in their log at their next unlock.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the security model and the v2 roadmap.
 
@@ -134,6 +137,7 @@ memory only.
 | `FILIGRANE_FORWARDED_ALLOW_IPS` | `127.0.0.1` | trusted proxy addresses |
 | `FILIGRANE_COOKIE_SECURE` | `true` | |
 | `FILIGRANE_FONT` | DejaVu Sans Bold | TTF used for the watermark |
+| `FILIGRANE_QUICK` | `true` | logged-out quick watermark page |
 
 ## Development
 
