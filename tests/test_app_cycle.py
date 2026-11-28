@@ -42,6 +42,21 @@ def test_csrf_and_origin_enforced(client):
     assert r.status_code == 403
 
 
+def test_browser_like_origin_headers(client):
+    """What real browsers send: the tests above had no Origin header at all, which hid a
+    lockout behind Referrer-Policy: no-referrer (browsers then send Origin: null)."""
+    assert client.get("/unlock").headers["referrer-policy"] == "same-origin"
+    creds = {"username": "fred", "passphrase": PASSPHRASE}
+    ok = client.post("/unlock", data=creds, headers={"Origin": "http://testserver"}, follow_redirects=False)
+    assert ok.status_code == 303
+    ok = client.post("/unlock", data=creds, follow_redirects=False,
+                     headers={"Origin": "null", "Referer": "http://testserver/unlock"})
+    assert ok.status_code == 303
+    for bad in ({"Origin": "null"}, {"Origin": "https://evil.example"},
+                {"Origin": "null", "Referer": "https://evil.example/x"}):
+        assert client.post("/unlock", data=creds, headers=bad).status_code == 403, bad
+
+
 def test_rate_limit(client):
     for _ in range(5):
         assert client.post("/unlock", data={"username": "fred", "passphrase": "wrong one!!!"}).status_code == 401

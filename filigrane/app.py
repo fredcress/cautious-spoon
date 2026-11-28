@@ -43,7 +43,10 @@ SECURITY_HEADERS = {
     ),
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
+    # Not "no-referrer": under that policy browsers send "Origin: null" on same-site form
+    # POSTs, which the origin check below must refuse. "same-origin" keeps the real Origin
+    # on our own requests and still sends nothing to other sites.
+    "Referrer-Policy": "same-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Cross-Origin-Resource-Policy": "same-origin",
@@ -52,6 +55,20 @@ SECURITY_HEADERS = {
 
 class AuthRequired(Exception):
     pass
+
+
+def same_origin(request: Request) -> bool:
+    """State-changing requests must come from our own pages. Origin is authoritative when
+    it's a real origin; "null" (privacy modes, some redirects) falls back to Referer, and a
+    request with neither header (non-browser client) is left to the CSRF token check."""
+    host = request.headers.get("host")
+    origin = request.headers.get("origin")
+    if origin is not None and origin != "null":
+        return urlparse(origin).netloc == host
+    referer = request.headers.get("referer")
+    if referer:
+        return urlparse(referer).netloc == host
+    return origin is None
 
 
 # -- small parsing helpers ------------------------------------------------------------
@@ -234,8 +251,7 @@ def create_app(cfg: Config | None = None) -> FastAPI:
     @app.middleware("http")
     async def security(request: Request, call_next):
         if request.method not in ("GET", "HEAD", "OPTIONS"):
-            origin = request.headers.get("origin")
-            if origin is not None and urlparse(origin).netloc != request.headers.get("host"):
+            if not same_origin(request):
                 return PlainTextResponse("Cross-origin request refused.", status_code=403)
         response = await call_next(request)
         for k, v in SECURITY_HEADERS.items():
