@@ -35,24 +35,25 @@ passphrase or recovery code.** Without them a backup is useless.
 
 ### 2. Stack
 
-**Easiest:** in Dockge click **+ Compose**, name the stack `filigrane`, paste
-[`deploy/dockge/compose.yaml`](deploy/dockge/compose.yaml) and click **Deploy**. Docker builds the image
-straight from this GitHub repo, so nothing needs cloning on the NAS. To update later, use **Update** in Dockge.
+GitHub Actions publishes the image to `ghcr.io/fredcress/cautious-spoon` on every push to `main`, but only
+once the tests pass. Tags are `:latest` and `:sha-<commit>`; pin a sha tag if you want to hold a version.
 
-**Alternative:** clone the repo as the stack directory, which uses the root `compose.yaml` with `build: .`:
+**One-time GHCR access.** New GHCR packages are private. Either make it public (GitHub → your profile →
+Packages → cautious-spoon → Package settings → Change visibility), or log the NAS in once with a token
+that has `read:packages`:
 
 ```sh
-cd /mnt/ssd/apps/dockge/stacks          # your Dockge stacks dir
-git clone https://github.com/fredcress/cautious-spoon.git filigrane
+echo <token> | docker login ghcr.io -u fredcress --password-stdin
 ```
 
-In Dockge, open the **filigrane** stack and click **Deploy**. It builds the image locally. Check `compose.yaml`
-first:
+In Dockge click **+ Compose** and name the stack `filigrane`. Paste [`compose.yaml`](compose.yaml) and paste
+[`.env.example`](.env.example) into the stack's **.env** editor, adjusting it as needed. Then click
+**Deploy**.
 
 | Setting | Value | Why |
 |---|---|---|
-| `ports` | `100.102.206.88:8430:8430` | Tailscale IP only, never `0.0.0.0` |
-| `user` | `568:568` | non-root; must own the dataset |
+| `ports` | `${BIND_IP}:${PORT}:8430` | Tailscale IP only. A bare `${PORT}:8430` would listen on every interface. |
+| `user` | `${PUID}:${PGID}` (568) | non-root; must own the dataset |
 | `read_only`, `cap_drop: [ALL]`, `no-new-privileges` | | hardened runtime |
 | `tmpfs: /tmp` | 64 MB, noexec | the only writable place besides `/data` |
 | `ulimits.core: 0` | | no core dumps holding decrypted pages |
@@ -115,11 +116,7 @@ regardless.
 
 ### 5. Updating
 
-```sh
-cd /mnt/ssd/apps/dockge/stacks/filigrane && git pull
-```
-
-Then **Deploy** again in Dockge, which rebuilds the image. Restarting locks every vault, because keys live in
+In Dockge, open the **filigrane** stack and use **Update** (pull + redeploy). Restarting locks every vault, because keys live in
 memory only.
 
 ---
