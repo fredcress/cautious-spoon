@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Log · filigrane{% endblock %}
+{% block content %}
+<h1>Issuance log</h1>
+
+<details class="card">
+  <summary>🔎 Check a file against the log</summary>
+  <form method="post" action="/log/verify" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>A PDF you (supposedly) issued <input type="file" name="file" accept="application/pdf" required></label>
+    <button type="submit">Check SHA-256</button>
+  </form>
+</details>
+
+{% if entries %}
+<ul class="log">
+  {% for e in entries %}
+  <li>
+    <a href="/log/{{ e.id }}">
+      <code class="id">#{{ e.id }}</code>
+      <strong>{{ e.recipient }}</strong> <span class="muted">– {{ e.purpose }}</span>
+      <span class="small muted block">{{ e.ts|when }} UTC ·
+        {% for d in e.documents %}{{ d.label if d.label else d.filename }}{% if not loop.last %}, {% endif %}{% endfor %}
+        · {{ e.pages }} p.</span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">Nothing issued yet.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.label }} · filigrane{% endblock %}
+{% block content %}
+<p><a href="/library">← Library</a></p>
+<h1>{{ doc.label }}</h1>
+<p class="muted small">{{ doc.filename }} · {{ doc.kind|upper }} · {{ doc.pages }} page{{ 's' if doc.pages != 1 }} ·
+  {{ (doc.size / 1024)|round|int }} KB · added {{ doc.created|when }}</p>
+
+<div class="actions">
+  <a class="button primary" href="/generate?doc={{ doc.id }}">Generate copy</a>
+  <a class="button" href="/documents/{{ doc.id }}/masks">✏️ Redaction masks{% if doc.masks %} ({{ doc.masks|length }} page{{ 's' if doc.masks|length != 1 }}){% endif %}</a>
+  <a class="button" href="/documents/{{ doc.id }}/original">Download original</a>
+</div>
+
+<img class="thumb" src="/documents/{{ doc.id }}/pages/0" alt="Page 1 of {{ doc.label }}">
+
+<form method="post" action="/documents/{{ doc.id }}" class="card grid">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Type
+    <select name="type">
+      {% for key, label in DOC_TYPES %}<option value="{{ key }}" {% if key == doc.type %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+  <label>Owner <input name="owner" value="{{ doc.owner }}" maxlength="60"></label>
+  <label class="wide">Label <input name="label" value="{{ doc.label }}" maxlength="80"></label>
+  <label>Issue date <input type="date" name="issue_date" value="{{ doc.issue_date }}"></label>
+  <label>Expiry date <input type="date" name="expiry_date" value="{{ doc.expiry_date }}"></label>
+  <button type="submit" class="wide">Save details</button>
+</form>
+
+<form method="post" action="/documents/{{ doc.id }}/delete" class="danger" data-confirm="Delete this document permanently? Backups taken before now still hold its (encrypted) copy.">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit" class="bad">Delete document</button>
+</form>
+{% endblock %}

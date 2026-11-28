@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Library · filigrane{% endblock %}
+{% block content %}
+<h1>Library</h1>
+
+<details class="card" {% if not docs %}open{% endif %}>
+  <summary>➕ Add a document</summary>
+  <form method="post" action="/documents" enctype="multipart/form-data" class="grid">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="wide">File (PDF, JPEG, PNG, HEIC)
+      <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif" required></label>
+    <label>Type
+      <select name="type" required>
+        {% for key, label in DOC_TYPES %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+      </select></label>
+    <label>Owner <input name="owner" placeholder="e.g. Fred" maxlength="60"></label>
+    <label class="wide">Label <input name="label" placeholder="e.g. UK passport 2031" maxlength="80"></label>
+    <label>Issue date <input type="date" name="issue_date"></label>
+    <label>Expiry date <input type="date" name="expiry_date"></label>
+    <button type="submit" class="primary wide">Encrypt &amp; store</button>
+  </form>
+</details>
+
+{% if docs %}
+<form method="get" action="/generate">
+  <ul class="docs">
+    {% for d in docs %}
+    <li class="doc">
+      <label class="pick"><input type="checkbox" name="doc" value="{{ d.id }}"></label>
+      <a href="/documents/{{ d.id }}" class="docmain">
+        <strong>{{ d.label }}</strong>
+        <span class="muted">{{ d.type|doctype }}{% if d.owner %} · {{ d.owner }}{% endif %} · {{ d.pages }} p.</span>
+        <span class="small">
+          {% if d.issue_date %}issued {{ d.issue_date }}{% endif %}
+          {% if d.expiry_date %}
+            {% if d.expiry_date < today %}<span class="badge bad">expired {{ d.expiry_date }}</span>
+            {% else %}· expires {{ d.expiry_date }}{% endif %}
+          {% endif %}
+          {% if d.masks %}<span class="badge">redaction set</span>{% endif %}
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  <button type="submit" class="primary sticky">Generate from selected →</button>
+</form>
+{% else %}
+<p class="muted">Nothing stored yet.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,8 @@
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+jinja2>=3.1,<4
+python-multipart>=0.0.9
+pynacl>=1.5,<2
+pymupdf>=1.24.3,<2
+pillow>=10.1,<13
+pillow-heif>=0.18,<2

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}One-off · filigrane{% endblock %}
+{% block content %}
+<h1>One-off watermark</h1>
+<p class="muted small">The file is processed in memory and not stored. The issuance is still logged (recipient, purpose, filename, hashes).</p>
+<div class="gen-layout">
+  <form method="post" action="/oneoff" enctype="multipart/form-data" id="gen-form" class="card" data-preview-url="/oneoff/preview">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <fieldset>
+      <legend>File</legend>
+      <label>PDF, JPEG, PNG or HEIC
+        <input type="file" name="file" accept="application/pdf,image/jpeg,image/png,image/heic,image/heif,.heic,.heif" required></label>
+    </fieldset>
+    {% include "_genfields.html" %}
+    <button type="submit" class="primary">Generate PDF</button>
+  </form>
+  <aside class="preview card">
+    <h2>Preview <span class="muted small">page 1</span></h2>
+    <p class="muted small" id="preview-status">Choose a file and fill in recipient and purpose.</p>
+    <img id="preview-img" alt="Watermark preview" hidden>
+  </aside>
+</div>
+{% endblock %}

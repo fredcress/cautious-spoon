@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}#{{ e.id }} · filigrane{% endblock %}
+{% block content %}
+<p><a href="/log">← Log</a></p>
+<h1><code>#{{ e.id }}</code> {{ e.recipient }}</h1>
+<dl class="card kv">
+  <dt>Purpose</dt><dd>{{ e.purpose }}</dd>
+  <dt>Issued</dt><dd>{{ e.ts|when }} UTC</dd>
+  <dt>Valid until</dt><dd>{{ e.valid_until or '—' }}</dd>
+  <dt>Watermark</dt><dd>{{ e.text }}</dd>
+  <dt>Documents</dt>
+  <dd><ul>
+    {% for d in e.documents %}
+    <li>{% if d.one_off %}One-off: {{ d.filename }} <span class="muted small">(input SHA-256 {{ d.sha256_in[:16] }}…)</span>
+        {% else %}{{ d.label }} <span class="muted small">{{ d.type|doctype }}{% if d.owner %} · {{ d.owner }}{% endif %}{% if d.masked %} · redacted{% endif %}</span>{% endif %}</li>
+    {% endfor %}
+  </ul></dd>
+  <dt>Output</dt><dd>{{ e.pages }} page{{ 's' if e.pages != 1 }}, {{ (e.bytes / 1024)|round|int }} KB,
+    {{ e.effective_dpi }} DPI, JPEG q{{ e.jpeg_quality }}{% if e.settings.greyscale %}, greyscale{% endif %}
+    {% if not e.target_met %}<span class="badge bad">size target ({{ e.settings.max_mb }} MB) not reached</span>{% endif %}</dd>
+  <dt>Settings</dt><dd class="small">{{ e.settings.template }} · {{ e.settings.mode }} · opacity {{ (e.settings.opacity * 100)|round|int }}% ·
+    {{ e.settings.font_size }} pt · {{ e.settings.color }} · density {{ e.settings.density }} · {{ e.settings.angle }}°</dd>
+  <dt>SHA-256</dt><dd><code class="hash">{{ e.sha256 }}</code></dd>
+</dl>
+{% endblock %}

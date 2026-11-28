@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  {% if session %}<meta name="csrf" content="{{ csrf }}">{% endif %}
+  <title>{% block title %}filigrane{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body{% if session %} data-idle="{{ idle_timeout }}"{% endif %}>
+  {% if session %}
+  <header class="top">
+    <a class="brand" href="/library">filigrane</a>
+    <nav>
+      <a href="/library" {% if path.startswith('/library') or path.startswith('/documents') %}class="on"{% endif %}>Library</a>
+      <a href="/generate" {% if path.startswith('/generate') %}class="on"{% endif %}>Generate</a>
+      <a href="/oneoff" {% if path.startswith('/oneoff') %}class="on"{% endif %}>One-off</a>
+      <a href="/log" {% if path.startswith('/log') %}class="on"{% endif %}>Log</a>
+      <a href="/settings" {% if path.startswith('/settings') %}class="on"{% endif %}>Settings</a>
+    </nav>
+    <form method="post" action="/lock" class="lock">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit" title="Wipe the key from memory">🔒 Lock</button>
+    </form>
+  </header>
+  {% endif %}
+  <main>
+    {% for kind, msg in flashes %}<p class="flash {{ kind }}">{{ msg }}</p>{% endfor %}
+    {% if error %}<p class="flash error">{{ error }}</p>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

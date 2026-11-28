@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Redaction · {{ doc.label }}{% endblock %}
+{% block content %}
+<p><a href="/documents/{{ doc.id }}">← {{ doc.label }}</a></p>
+<h1>Redaction masks</h1>
+<p class="muted small">Drag to draw a black box over anything a recipient doesn’t need (e.g. passport number,
+  NI number, account numbers). Tap a box to remove it. Masks apply when you generate in <em>minimal</em> mode.</p>
+
+{% if doc.pages > 1 %}
+<nav class="pager">
+  {% for i in range(doc.pages) %}
+  <a href="/documents/{{ doc.id }}/masks?page_no={{ i }}" {% if i == page_no %}class="on"{% endif %}>{{ i + 1 }}{% if doc.masks.get(i|string) %}•{% endif %}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+<div id="mask-editor" class="mask-editor"
+     data-save-url="/documents/{{ doc.id }}/masks" data-page="{{ page_no }}" data-rects='{{ rects|tojson }}'>
+  <img src="/documents/{{ doc.id }}/pages/{{ page_no }}" alt="Page {{ page_no + 1 }}" draggable="false">
+  <div class="mask-layer"></div>
+</div>
+<div class="actions">
+  <button type="button" class="primary" id="mask-save">Save page {{ page_no + 1 }}</button>
+  <button type="button" id="mask-clear">Clear page</button>
+  <span id="mask-status" class="muted small"></span>
+</div>
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Unlock · filigrane{% endblock %}
+{% block content %}
+<section class="unlock card">
+  <h1>filigrane</h1>
+  {% if expired %}<p class="flash info">Locked after inactivity. The key has been wiped from memory.</p>{% endif %}
+  {% if not has_users %}
+  <p>No users yet. Create one on the server:</p>
+  <pre>docker exec -it filigrane python -m filigrane adduser &lt;name&gt;</pre>
+  {% else %}
+  <form method="post" action="/unlock" autocomplete="on">
+    <label>Username <input name="username" value="{{ username or '' }}" autocapitalize="none" autocomplete="username" required></label>
+    <label>Passphrase <input name="passphrase" type="password" autocomplete="current-password" required autofocus></label>
+    <button type="submit" class="primary">Unlock vault</button>
+  </form>
+  <p class="muted small">Your passphrase derives the key that decrypts your vault. It stays in memory only while
+    you are active ({{ (idle_timeout // 60) }} min idle timeout).</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,38 @@
+# Dockge stack for filigrane. Clone this repo as the stack directory, e.g.
+#   /mnt/ssd/apps/dockge/stacks/filigrane   (see README).
+services:
+  filigrane:
+    build: .
+    image: filigrane:local
+    container_name: filigrane
+    restart: unless-stopped
+    # TrueNAS "apps" user; the dataset must be owned by it (see README).
+    user: "568:568"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+    ports:
+      # Tailscale IP only – never 0.0.0.0.
+      - "100.102.206.88:8430:8430"
+    volumes:
+      - /mnt/ssd/apps/filigrane:/data
+    environment:
+      TZ: Europe/London
+      FILIGRANE_DATA_DIR: /data
+      FILIGRANE_IDLE_TIMEOUT: "600"
+      # Address(es) Caddy connects from, so rate limiting sees real client IPs.
+      # Check the access log (docker logs filigrane) for the source address, then set it here.
+      FILIGRANE_FORWARDED_ALLOW_IPS: "127.0.0.1"
+      FILIGRANE_MAX_UPLOAD_MB: "50"
+    ulimits:
+      core: 0   # no core dumps (they would contain decrypted documents)
+    mem_limit: 1g
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

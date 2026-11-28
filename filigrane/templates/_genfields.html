@@ -1,0 +1,36 @@
+{# Shared recipient / watermark / output fields for Generate and One-off. Expects `values`, `settings`. #}
+<fieldset>
+  <legend>Recipient</legend>
+  <label>Recipient <input name="recipient" value="{{ values.recipient }}" maxlength="80" placeholder="e.g. Foxtons Islington" required></label>
+  <label>Purpose
+    <input name="purpose" value="{{ values.purpose }}" maxlength="80" list="purposes" placeholder="e.g. Rental application" required>
+    <datalist id="purposes">{% for p in settings.purposes %}<option value="{{ p }}">{% endfor %}</datalist>
+  </label>
+  <label>Valid until <input type="date" name="valid_until" value="{{ values.valid_until }}"></label>
+  <label>Template
+    <select name="template">
+      {% for t in settings.templates %}
+      <option value="{{ loop.index0 }}" {% if loop.index0 == values.template|int %}selected{% endif %}>{{ t.name }} [{{ t.lang|upper }}]</option>
+      {% endfor %}
+    </select></label>
+</fieldset>
+
+<details>
+  <summary>Watermark &amp; output</summary>
+  <fieldset class="grid">
+    <label>Opacity % <input type="number" name="wm_opacity" min="5" max="90" step="1" value="{{ values.wm_opacity }}"></label>
+    <label>Font size (pt) <input type="number" name="wm_font_size" min="6" max="48" step="1" value="{{ values.wm_font_size }}"></label>
+    <label>Colour <input type="color" name="wm_color" value="{{ values.wm_color }}"></label>
+    <label>Density <input type="number" name="wm_density" min="0.3" max="4" step="0.1" value="{{ values.wm_density }}"></label>
+    <label>Angle ° <input type="number" name="wm_angle" min="-90" max="90" step="5" value="{{ values.wm_angle }}"></label>
+    <label>Resolution
+      <select name="out_dpi">
+        {% for d in ALLOWED_DPI %}<option value="{{ d }}" {% if d == values.out_dpi|int %}selected{% endif %}>{{ d }} DPI</option>{% endfor %}
+      </select></label>
+    <label>Max file size
+      <select name="out_max_mb">
+        {% for m in ALLOWED_MAX_MB %}<option value="{{ m }}" {% if m == values.out_max_mb|int %}selected{% endif %}>{{ 'No limit' if m == 0 else m ~ ' MB' }}</option>{% endfor %}
+      </select></label>
+    <label class="check"><input type="checkbox" name="out_greyscale" {% if values.out_greyscale %}checked{% endif %}> Greyscale</label>
+  </fieldset>
+</details>

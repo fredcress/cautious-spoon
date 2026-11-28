@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Generate · filigrane{% endblock %}
+{% block content %}
+<h1>Generate a copy</h1>
+{% if not docs %}
+<p class="muted">Add documents to the <a href="/library">library</a> first, or use <a href="/oneoff">one-off</a>.</p>
+{% else %}
+<div class="gen-layout">
+  <form method="post" action="/generate" id="gen-form" class="card" data-preview-url="/generate/preview">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <fieldset>
+      <legend>Documents <span class="muted small">(merged into one PDF in this order)</span></legend>
+      <ul class="picklist">
+        {% for d in docs %}
+        <li><label class="check"><input type="checkbox" name="doc" value="{{ d.id }}" {% if d.id in values.docs %}checked{% endif %}>
+          {{ d.label }} <span class="muted small">{{ d.type|doctype }}{% if d.owner %} · {{ d.owner }}{% endif %} · {{ d.pages }} p.{% if d.masks %} · masks{% endif %}</span></label></li>
+        {% endfor %}
+      </ul>
+      <div class="segmented">
+        <label><input type="radio" name="mode" value="minimal" {% if values.mode != 'full' %}checked{% endif %}> Minimal (apply masks)</label>
+        <label><input type="radio" name="mode" value="full" {% if values.mode == 'full' %}checked{% endif %}> Full (no masks)</label>
+      </div>
+    </fieldset>
+    {% include "_genfields.html" %}
+    <button type="submit" class="primary">Generate PDF</button>
+    <p class="muted small">Every page is flattened to an image with the watermark burned in, metadata stripped,
+      and the issuance recorded in your encrypted log.</p>
+  </form>
+  <aside class="preview card">
+    <h2>Preview <span class="muted small">page 1</span></h2>
+    <p class="muted small" id="preview-status">Pick a document and fill in recipient and purpose.</p>
+    <img id="preview-img" alt="Watermark preview" hidden>
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

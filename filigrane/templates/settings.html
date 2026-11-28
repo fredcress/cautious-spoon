@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Settings · filigrane{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<form method="post" action="/settings" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Watermark defaults</h2>
+  <div class="grid">
+    <label>Opacity % <input type="number" name="wm_opacity" min="5" max="90" value="{{ (settings.watermark.opacity * 100)|round|int }}"></label>
+    <label>Font size (pt) <input type="number" name="wm_font_size" min="6" max="48" value="{{ settings.watermark.font_size }}"></label>
+    <label>Colour <input type="color" name="wm_color" value="{{ settings.watermark.color }}"></label>
+    <label>Density <input type="number" name="wm_density" min="0.3" max="4" step="0.1" value="{{ settings.watermark.density }}"></label>
+    <label>Angle ° <input type="number" name="wm_angle" min="-90" max="90" step="5" value="{{ settings.watermark.angle }}"></label>
+  </div>
+  <h2>Output defaults</h2>
+  <div class="grid">
+    <label>Resolution
+      <select name="out_dpi">{% for d in ALLOWED_DPI %}<option value="{{ d }}" {% if d == settings.output.dpi %}selected{% endif %}>{{ d }} DPI</option>{% endfor %}</select></label>
+    <label>Max file size
+      <select name="out_max_mb">{% for m in ALLOWED_MAX_MB %}<option value="{{ m }}" {% if m == settings.output.max_mb %}selected{% endif %}>{{ 'No limit' if m == 0 else m ~ ' MB' }}</option>{% endfor %}</select></label>
+    <label class="check"><input type="checkbox" name="out_greyscale" {% if settings.output.greyscale %}checked{% endif %}> Greyscale</label>
+  </div>
+
+  <h2>Templates</h2>
+  <p class="muted small">Placeholders: <code>{recipient}</code> <code>{purpose}</code> <code>{date}</code>
+    <code>{valid_until}</code> <code>{until}</code> (“ – valid until …” / “ – valable jusqu’au …”, empty if no date)
+    <code>{id}</code>. The #ID is appended automatically if a template leaves it out.</p>
+  {% for t in settings.templates + [{'name': '', 'lang': 'en', 'text': ''}] %}
+  {% set i = loop.index0 %}
+  <div class="tpl {% if loop.last %}new{% endif %}">
+    {% if loop.last %}<p class="small muted">Add a template:</p>{% endif %}
+    <div class="grid">
+      <label>Name <input name="tpl_{{ i }}_name" value="{{ t.name }}" maxlength="40"></label>
+      <label>Language
+        <select name="tpl_{{ i }}_lang">
+          <option value="en" {% if t.lang == 'en' %}selected{% endif %}>EN</option>
+          <option value="fr" {% if t.lang == 'fr' %}selected{% endif %}>FR</option>
+        </select></label>
+      <label class="wide">Text <input name="tpl_{{ i }}_text" value="{{ t.text }}" maxlength="200"></label>
+      {% if not loop.last %}
+      <label class="check"><input type="radio" name="default_template" value="{{ i }}" {% if i == settings.default_template %}checked{% endif %}> Default</label>
+      <label class="check"><input type="checkbox" name="tpl_{{ i }}_delete"> Delete</label>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+
+  <h2>Purposes</h2>
+  <label>Suggestions in the generate form, one per line
+    <textarea name="purposes" rows="6">{{ settings.purposes|join('\n') }}</textarea></label>
+  <button type="submit" class="primary">Save settings</button>
+</form>
+
+<form method="post" action="/settings/passphrase" class="card" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Change passphrase</h2>
+  <p class="muted small">Re-wraps your vault key; documents are not re-encrypted. Your recovery code keeps working.</p>
+  <input type="text" name="username" value="{{ session.username }}" autocomplete="username" hidden>
+  <label>Current passphrase <input type="password" name="current" autocomplete="current-password" required></label>
+  <label>New passphrase (min 12) <input type="password" name="new" autocomplete="new-password" minlength="12" required></label>
+  <label>Repeat new passphrase <input type="password" name="confirm" autocomplete="new-password" minlength="12" required></label>
+  <button type="submit">Change passphrase</button>
+</form>
+{% endblock %}

@@ -1,0 +1,9 @@
+[project]
+name = "filigrane"
+version = "1.0.0"
+description = "Self-hosted ID document watermarking service"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
