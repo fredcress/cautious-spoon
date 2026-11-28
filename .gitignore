@@ -8,3 +8,4 @@ venv/
 .claude/
 .idea/
 .vscode/
+deps/.venv/

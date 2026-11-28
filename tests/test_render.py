@@ -75,7 +75,7 @@ def test_metadata_stripped():
         assert not doc.get_xml_metadata()
     finally:
         doc.close()
-    for needle in (b"SecretProducer", b"Secret-Author", b"SecretCam", MARKER.encode(), b"/Producer", b"/Author", b"Exif"):
+    for needle in (b"SecretProducer", b"Secret-Author", b"SecretCam", MARKER.encode(), b"/Producer", b"/Author", b"Exif", b"MuPDF"):
         assert needle not in result.pdf, needle
 
 

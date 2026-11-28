@@ -307,9 +307,23 @@ def _encode_pdf(pages: list[Page], quality: int, scale: float, greyscale: bool) 
             pdf_page.insert_image(pdf_page.rect, stream=_jpeg(im, quality))
         out.set_metadata({})
         out.del_xml_metadata()
-        return out.tobytes(garbage=4, deflate=True, clean=True)
+        # MuPDF puts its own /Info <</Producer(MuPDF x.y)>> in new documents' catalog and trailer.
+        out.xref_set_key(out.pdf_catalog(), "Info", "null")
+        out.xref_set_key(-1, "Info", "null")
+        return _blank_writer_comment(out.tobytes(garbage=4, deflate=True, clean=True))
     finally:
         out.close()
+
+
+_WRITER_COMMENT = re.compile(rb"%[^\r\n]*MuPDF[^\r\n]*")
+
+
+def _blank_writer_comment(pdf: bytes) -> bytes:
+    """Overwrite the '% Written by MuPDF …' header comment with same-length padding,
+    so xref byte offsets stay valid."""
+    head, tail = pdf[:256], pdf[256:]
+    head = _WRITER_COMMENT.sub(lambda m: b"%" + b" " * (len(m.group(0)) - 1), head, count=1)
+    return head + tail
 
 
 def build_pages(sources: list[Source], text: str, style: WatermarkStyle, opts: OutputOptions,
